@@ -35,37 +35,23 @@ namespace VrcPlayModeBuildSpeedups
 
             var components = avatarGameObject.GetComponentsInChildren<MonoBehaviour>(true).Where(c => c != null).ToList();
             var stripped = components
-                .Where(c => OptimizerTypes.Contains(c.GetType().FullName) || IsInvisibleMeshRemoval(c))
+                .Where(c => OptimizerTypes.Contains(c.GetType().FullName))
                 .ToList();
+            var strippedNames = stripped.Select(c => c.GetType().Name).ToArray();
             foreach (var component in stripped) Object.DestroyImmediate(component);
 
             if (stripped.Count > 0)
-                Debug.Log($"[SkipOptimizersInPlayMode] Skipped {string.Join(", ", stripped.Select(c => c.GetType().Name))} on {avatarGameObject.name}");
+                Debug.Log($"[SkipOptimizersInPlayMode] Skipped {string.Join(", ", strippedNames)} on {avatarGameObject.name}");
 
             // Any AAO component left keeps the whole AAO plugin running, which costs an extra animator rebuild.
-            var remainingAao = components.Where(c => c != null && c.GetType().Namespace?.StartsWith("Anatawa12.AvatarOptimizer") == true).ToList();
+            var remainingAao = components.Where(c => c != null && (c.GetType().Namespace == "Anatawa12.AvatarOptimizer" || c.GetType().Namespace?.StartsWith("Anatawa12.AvatarOptimizer.", System.StringComparison.Ordinal) == true)).ToList();
             if (remainingAao.Count > 0)
                 Debug.Log($"[SkipOptimizersInPlayMode] AAO stays active because of {string.Join(", ", remainingAao.Select(c => $"{c.GetType().Name} on {c.name}"))}");
             return true;
         }
 
-        // AAO RemoveMeshByBlendShape only deletes what its blend shapes already hide when they sit at 100,
-        // so skipping it in play mode doesn't change how the avatar looks.
-        private static bool IsInvisibleMeshRemoval(MonoBehaviour component)
-        {
-            if (component.GetType().FullName != "Anatawa12.AvatarOptimizer.RemoveMeshByBlendShape") return false;
-            var renderer = component.GetComponent<SkinnedMeshRenderer>();
-            if (renderer == null || renderer.sharedMesh == null) return false;
-
-            var shapes = new SerializedObject(component).FindProperty("shapeKeysSet.mainSet");
-            if (shapes == null) return false;
-            for (var i = 0; i < shapes.arraySize; i++)
-            {
-                var index = renderer.sharedMesh.GetBlendShapeIndex(shapes.GetArrayElementAtIndex(i).stringValue);
-                if (index < 0 || renderer.GetBlendShapeWeight(index) < 99.9f) return false;
-            }
-            return true;
-        }
+        // Keep RemoveMeshByBlendShape: current weights do not prove equivalent
+        // geometry after later animation, prefab overrides or inverted selections.
 
         [MenuItem(MenuPath)]
         private static void Toggle()

@@ -10,7 +10,15 @@
     "overrideReferences": false,
     "precompiledReferences": [],
     "autoReferenced": false,
-    "defineConstraints": [],
-    "versionDefines": [],
+    "defineConstraints": [
+        "VRC_PLAYMODE_BUILD_SPEEDUPS_VRCSDK"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.vrchat.base",
+            "expression": "3.5.0",
+            "define": "VRC_PLAYMODE_BUILD_SPEEDUPS_VRCSDK"
+        }
+    ],
     "noEngineReferences": false
 }

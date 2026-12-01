@@ -7,7 +7,7 @@ namespace VrcPlayModeBuildSpeedups
     // VRChat (and Gesture Manager in play mode) ignore the root Animator's controller, but VRCFury points
     // it at its generated FX when it is set, and NDMF then clones that FX a second time as a separate
     // controller after VRCFury. Clearing it on the avatar being built skips that redundant clone.
-    // Only the build clone is touched; the prefab keeps its preview controller. Toggle from Tools.
+    // Play-mode callbacks can act on the live play-mode instance; uploads use a build clone. Toggle from Tools.
     public class ClearRootAnimatorController : IVRCSDKPreprocessAvatarCallback
     {
         private const string PrefKey = "VrcPlayModeBuildSpeedups.ClearRootAnimatorController";

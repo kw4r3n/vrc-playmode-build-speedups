@@ -24,14 +24,35 @@ namespace VrcPlayModeBuildSpeedups
             (-11001, "start"),
             (-10001, "NDMF"),
             (-9999, "VRCFury"),
-            (-1026, "other"),
-            (-1024, "NDMF optimizing"),
+            (-1031, "other"),
+            (-1023, "NDMF optimizing"),
             (int.MaxValue, "after"),
         };
 
-        private static readonly Stopwatch Clock = new Stopwatch();
-        private static readonly Dictionary<string, long> Durations = new Dictionary<string, long>();
-        private static long buildStart = -1, lastMark;
+        const string StateKey = PrefKey + ".Session";
+        [System.Serializable] internal sealed class TimingState
+        {
+            public long start, lastMark;
+            public bool building;
+            public long buildTotal;
+            public int avatars;
+            public List<long> durations = new List<long>();
+        }
+        static TimingState Load()
+        {
+            var json = SessionState.GetString(StateKey, "");
+            if (string.IsNullOrEmpty(json)) return null;
+            try
+            {
+                var state = JsonUtility.FromJson<TimingState>(json);
+                // Stale or malformed state would index out of range in Mark.
+                return state != null && state.durations != null && state.durations.Count == Marks.Length ? state : null;
+            }
+            catch (System.ArgumentException) { return null; }
+        }
+        static void Save(TimingState state) => SessionState.SetString(StateKey, JsonUtility.ToJson(state));
+        static long Now => Stopwatch.GetTimestamp();
+        static long Milliseconds(long ticks) => ticks * 1000 / Stopwatch.Frequency;
 
         internal static bool Enabled
         {
@@ -41,41 +62,57 @@ namespace VrcPlayModeBuildSpeedups
 
         static PlayModeBuildTimer()
         {
-            EditorApplication.playModeStateChanged += state =>
-            {
-                if (!Enabled) return;
-                if (state == PlayModeStateChange.ExitingEditMode)
-                {
-                    Clock.Restart();
-                    Durations.Clear();
-                    buildStart = -1;
-                }
-                else if (state == PlayModeStateChange.EnteredPlayMode && Clock.IsRunning)
-                {
-                    Clock.Stop();
-                    var stages = string.Join(", ", Marks.Select(m => m.stage).Where(Durations.ContainsKey)
-                        .Select(s => $"{s} {Seconds(Durations[s])}"));
-                    var build = buildStart >= 0 ? $" (avatar build {Seconds(lastMark - buildStart)}: {stages})" : "";
-                    Debug.Log($"[PlayModeBuildTimer] Entered play mode in {Seconds(Clock.ElapsedMilliseconds)}{build}");
-                }
-            };
+            EditorApplication.playModeStateChanged += OnPlayModeState;
         }
+
+        internal static void OnPlayModeState(PlayModeStateChange state)
+        {
+            if (!Enabled) return;
+            if (state == PlayModeStateChange.ExitingEditMode)
+            {
+                var timing = new TimingState { start = Now };
+                for (var i = 0; i < Marks.Length; i++) timing.durations.Add(0);
+                Save(timing);
+            }
+            else if (state == PlayModeStateChange.EnteredPlayMode)
+            {
+                var timing = Load();
+                if (timing == null) return;
+                SessionState.SetString(StateKey, "");
+                var stages = string.Join(", ", Marks.Select((m, i) => m.stage + " " + Seconds(Milliseconds(timing.durations[i]))).Skip(1));
+                var build = timing.avatars > 0 ? $" (avatar builds {timing.avatars}, total {Seconds(Milliseconds(timing.buildTotal))}: {stages})" : "";
+                Debug.Log($"[PlayModeBuildTimer] Entered play mode in {Seconds(Milliseconds(Now - timing.start))}{build}");
+            }
+            else if (state == PlayModeStateChange.EnteredEditMode)
+            {
+                SessionState.SetString(StateKey, "");
+            }
+        }
+
 
         internal static void Mark(int order)
         {
-            if (!Enabled || !Clock.IsRunning || !EditorApplication.isPlayingOrWillChangePlaymode) return;
-            var now = Clock.ElapsedMilliseconds;
+            if (!Enabled || !EditorApplication.isPlayingOrWillChangePlaymode) return;
+            var timing = Load();
+            if (timing == null) return;
+            var now = Now;
             var index = System.Array.FindIndex(Marks, m => m.order == order);
+            if (index < 0) return;
             if (index == 0)
             {
-                // The first mark only starts the avatar build; earlier callbacks are not timed
-                buildStart = lastMark = now;
-                return;
+                timing.building = true;
+                timing.lastMark = now;
+                timing.avatars++;
             }
-            if (buildStart < 0) return;
-            var stage = Marks[index].stage;
-            Durations[stage] = (Durations.TryGetValue(stage, out var d) ? d : 0) + now - lastMark;
-            lastMark = now;
+            else if (timing.building)
+            {
+                var elapsed = now - timing.lastMark;
+                timing.durations[index] += elapsed;
+                timing.buildTotal += elapsed;
+                timing.lastMark = now;
+                if (index == Marks.Length - 1) timing.building = false;
+            }
+            Save(timing);
         }
 
         private static string Seconds(long ms) => $"{ms / 1000f:0.0}s";
@@ -102,10 +139,10 @@ namespace VrcPlayModeBuildSpeedups
         }
     }
 
-    public class PlayModeBuildTimerMarkBeforeNdmf : PlayModeBuildTimerMark { public override int callbackOrder => -11001; }
-    public class PlayModeBuildTimerMarkAfterNdmf : PlayModeBuildTimerMark { public override int callbackOrder => -10001; }
-    public class PlayModeBuildTimerMarkAfterVrcfury : PlayModeBuildTimerMark { public override int callbackOrder => -9999; }
-    public class PlayModeBuildTimerMarkBeforeOptimizing : PlayModeBuildTimerMark { public override int callbackOrder => -1026; }
-    public class PlayModeBuildTimerMarkAfterOptimizing : PlayModeBuildTimerMark { public override int callbackOrder => -1024; }
-    public class PlayModeBuildTimerMarkEnd : PlayModeBuildTimerMark { public override int callbackOrder => int.MaxValue; }
+    public class PlayModeBuildTimerMarkBeforeNdmf : PlayModeBuildTimerMark { public override int callbackOrder => PlayModeBuildTimer.Marks[0].order; }
+    public class PlayModeBuildTimerMarkAfterNdmf : PlayModeBuildTimerMark { public override int callbackOrder => PlayModeBuildTimer.Marks[1].order; }
+    public class PlayModeBuildTimerMarkAfterVrcfury : PlayModeBuildTimerMark { public override int callbackOrder => PlayModeBuildTimer.Marks[2].order; }
+    public class PlayModeBuildTimerMarkBeforeOptimizing : PlayModeBuildTimerMark { public override int callbackOrder => PlayModeBuildTimer.Marks[3].order; }
+    public class PlayModeBuildTimerMarkAfterOptimizing : PlayModeBuildTimerMark { public override int callbackOrder => PlayModeBuildTimer.Marks[4].order; }
+    public class PlayModeBuildTimerMarkEnd : PlayModeBuildTimerMark { public override int callbackOrder => PlayModeBuildTimer.Marks[5].order; }
 }
