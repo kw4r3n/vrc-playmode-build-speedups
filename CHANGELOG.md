@@ -1,16 +1,13 @@
 # Changelog
 
-## 1.1.3 — unreleased
-
-- Harden NDMF reflection fallback, plugin discovery warning and timer state validation; skip blocker capture outside play mode; move dev checks to tools~/.
-- Warn once per unverified exported NDMF plugin when skipping, without instantiating/configuring plugins or blocking every avatar globally.
-
-## 1.1.2 — unreleased
+## 1.1.3
 
 - Keep AAO mesh-removal components; capture optimizer blockers before NDMF transforms them and cover more known plugins.
+- Warn once per unverified exported NDMF plugin when skipping, without instantiating/configuring plugins or blocking every avatar globally.
+- Harden NDMF reflection fallback, plugin discovery warning and timer state validation; skip blocker capture outside play mode.
 - Preserve timer state across Domain Reload and aggregate multiple avatars consistently.
 - Include skip cleanup in the optimizing timing interval, avoid duplicate order constants, and report Finish failures explicitly.
-- Document preview differences, shared preferences, install migration, SDK requirements and release validation.
+- Document preview differences, shared preferences, install migration, SDK requirements (VRChat SDK 3.5.0+ via VPM) and release validation.
 
 ## 1.1.1
 
